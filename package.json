@@ -1,6 +1,6 @@
 {
   "name": "jljgaminghouse",
-  "version": "1.0.30",
+  "version": "1.0.31",
   "description": "",
   "main": "main.js",
   "scripts": {
@@ -25,6 +25,11 @@
       }
     ],
     "asar": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
     "directories": {
       "output": "dist"
     },
@@ -32,7 +37,8 @@
       "**/*",
       "!database/*.db",
       "!dist/**",
-      "!.git/**"
+      "!.git/**",
+      "!test/**"
     ],
     "win": {
       "target": "nsis",

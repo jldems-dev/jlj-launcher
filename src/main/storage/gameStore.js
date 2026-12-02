@@ -169,6 +169,17 @@ function createGameStore(app, rootDir = process.cwd()) {
     `);
 
     db.run(`
+      CREATE TABLE IF NOT EXISTS application_security_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp TEXT NOT NULL,
+        machine TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        result TEXT NOT NULL,
+        details TEXT NOT NULL
+      );
+    `);
+
+    db.run(`
       CREATE TABLE IF NOT EXISTS left4dead2_maps (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         value TEXT NOT NULL UNIQUE,
@@ -522,6 +533,14 @@ function createGameStore(app, rootDir = process.cwd()) {
     persist();
   }
 
+  function recordApplicationSecurityEvent({ timestamp, machine, operation, result, details }) {
+    db.run(
+      "INSERT INTO application_security_audit (timestamp, machine, operation, result, details) VALUES (?, ?, ?, ?, ?);",
+      [timestamp, machine, operation, result, JSON.stringify(details)],
+    );
+    persist();
+  }
+
   function deleteSetting(key) {
     db.run("DELETE FROM settings WHERE key = ?;", [key]);
     persist();
@@ -546,6 +565,7 @@ function createGameStore(app, rootDir = process.cwd()) {
     getSetting,
     setSetting,
     deleteSetting,
+    recordApplicationSecurityEvent,
     verifyOwner,
     changePassword,
     getGcashNumber,

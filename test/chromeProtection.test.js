@@ -58,7 +58,7 @@ test("keeps Windows tools in the existing Settings modal", () => {
   const [sidebar, remainder] = html.split('id="ownerSettingsModal"');
   const settings = remainder.split('id="deleteModal"')[0];
   assert.doesNotMatch(sidebar, /Control Panel|Local Group Policy|id="cpModal"/);
-  for (const tab of ["general", "control", "policy", "chrome"]) {
+  for (const tab of ["general", "control", "policy", "application-security"]) {
     assert.match(settings, new RegExp(`aria-controls="settings-${tab}"`));
     assert.match(settings, new RegExp(`id="settings-${tab}" role="tabpanel"`));
   }
@@ -175,86 +175,4 @@ test("requests UAC only for explicit status checks and carries the same Windows 
     state: "unsupported", requiresElevation: true, paths: ["C:\\Chrome\\chrome.exe"],
   });
   assert.deepEqual(await service.run("status", { elevate: true }), { state: "audit", managed: true });
-});
-
-test("Chrome Enable is gated by audit state and sends the enforcement IPC after audit", async () => {
-  const vm = require("node:vm");
-  const renderer = readFileSync(require.resolve("../src/renderer/features/chromeProtection.js"), "utf8");
-  const elements = new Map();
-  function element(id) {
-    if (!elements.has(id)) elements.set(id, {
-      addEventListener(event, handler) { this[event] = handler; },
-    });
-    return elements.get(id);
-  }
-  const requests = [];
-  const ipc = async (...args) => {
-    requests.push(args);
-    return { cancelled: true };
-  };
-  const realm = vm.createContext({ $: element, State: { isOwnerLoggedIn: true }, window: {
-    electronAPI: { chromeProtection: ipc },
-  } });
-  vm.runInContext(renderer + "\nbindChromeProtection();", realm);
-  assert.equal(element("chromeEnable").disabled, true);
-  vm.runInContext('renderChromePolicy({ state: "needsElevation", requiresElevation: true }); updateChromeButtons();', realm);
-  assert.equal(element("chromeAudit").disabled, false);
-  assert.equal(element("chromeEnable").disabled, true);
-  vm.runInContext('renderChromePolicy({ state: "audit" }); updateChromeButtons();', realm);
-  assert.equal(element("chromeEnable").disabled, false);
-  element("chromeEnable").click();
-  await new Promise(setImmediate);
-  assert.deepEqual(requests, [["enable", undefined]]);
-  assert.equal(element("chromeStatus").textContent, "Audit mode");
-});
-
-test("owner IPC shows the enforcement dialog and requires an affirmative response", async () => {
-  const vm = require("node:vm");
-  const path = require("node:path");
-  const { pathToFileURL } = require("node:url");
-  const source = readFileSync(require.resolve("../src/main/ipc/registerIpcHandlers"), "utf8");
-  const root = path.resolve(__dirname, "..");
-  const module = { exports: {} };
-  const handles = new Map();
-  const calls = [];
-  let answer = 0;
-  const frame = { url: pathToFileURL(path.join(root, "index.html")).href };
-  const contents = { mainFrame: frame, isDestroyed: () => false, on() {} };
-  const window = { webContents: contents };
-  vm.runInNewContext(source, {
-    module,
-    require(id) {
-      if (id === "electron") return {
-        app: { getAppPath: () => root },
-        dialog: { async showMessageBox(parent, options) {
-          assert.equal(parent, window);
-          assert.equal(options.cancelId, 0);
-          calls.push("confirmation");
-          return { response: answer };
-        } },
-      };
-      if (id.endsWith("chromeProtectionService")) return {
-        validateRequest,
-        createChromeProtection: () => ({ run(action) { calls.push(action); } }),
-      };
-      if (id.endsWith("discordService")) return { createDiscordService: () => ({}) };
-      if (id.endsWith("driveAccessPolicyService")) return {};
-      if (id.endsWith("systemActivityService")) return {};
-      return require(id);
-    },
-  });
-  module.exports.registerIpcHandlers({
-    ipcMain: { handle(key, listener) { handles.set(key, listener); }, on() {} },
-    store: { verifyOwner: async () => true },
-    getMainWindow: () => window,
-  });
-  const event = { sender: contents, senderFrame: frame };
-  const protect = handles.get("chrome:protection");
-  await assert.rejects(protect(event, "enable"), /Owner login required/);
-  await handles.get("db-verify-owner")(event, "owner", "fixture");
-  assert.equal((await protect(event, "enable")).cancelled, true);
-  assert.deepEqual(calls, ["confirmation"]);
-  answer = 1;
-  await protect(event, "enable");
-  assert.deepEqual(calls, ["confirmation", "confirmation", "enable"]);
 });

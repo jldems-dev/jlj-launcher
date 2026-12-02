@@ -88,7 +88,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   lockControlPanel: () => ipcRenderer.invoke("cp:lock"),
   unlockControlPanel: () => ipcRenderer.invoke("cp:unlock"),
   endOwnerSession: () => ipcRenderer.invoke("owner:logout"),
-  chromeProtection: (action, options) => ipcRenderer.invoke("chrome:protection", action, options),
+  applicationSecurity: (action, options) => ipcRenderer.invoke("application-security:run", action, options),
   getCpStatus: () => ipcRenderer.invoke("cp:status"),
   openWindowsControlPanel: () => ipcRenderer.invoke("cp:open-control-panel"),
   driveAccessPolicy: (action, initialMask) => ipcRenderer.invoke("cp:drive-access", action, initialMask),

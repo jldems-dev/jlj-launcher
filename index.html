@@ -108,15 +108,10 @@
                     Settings
                 </div>
             </div>
-            <div class="sidebar-gcash">
-                <div class="gcash-title">GCASH: with image</div>
-                <div class="gcash-details">
-                    <a href="assets/images/gcash-full.JPG" target="_blank" rel="noopener noreferrer" class="gcash-image-link" title="Open GCash QR">
-                        <img class="gcash-logo-img" src="assets/images/gcash-logo.png" alt="GCash Logo"> 
-                        <img class="gcash-qr-img" src="assets/images/gcash-qr.jpg" alt="GCash QR"> 
-                    </a>
-                </div> 
-                <div class="gcash-title-bottom">GCASH: QR Code & Account Info</div>
+            <div class="sidebar-animation">
+                <img class="sidebar-animation-image" src="assets/gif/Neon%20Gamer%20Victory%20Animation.gif"
+                    alt="Neon gaming character celebrating a victory" onerror="this.hidden = true">
+                <span class="sidebar-animation-fallback">JLJ Gaming House</span>
             </div>
             <div class="sidebar-power-actions" aria-label="PC power actions">
                 <button class="power-action-btn power-restart" type="button" onclick="openPowerConfirmModal('restart')">
@@ -140,43 +135,27 @@
 
         
         <main class="main-content">
-            <div class="page-pc-info animate-in" id="pcInfoList">
-                <div class="pc-info-empty">No PC information configured.</div>
-                <div class="page-pcname">
-                    <div>PC1</div>
-                    <div class="page-windows">Windows 11 | 22H2</div>
-                </div>
-                <div class="pc-specs">
-                    <div class="spec-item">
-                        <div class="spec-label">
-                            <img src="assets/icons/hard-drive.svg" alt="">
-                            <span>RAM: <span class="spec-value">16GB DDR4 3200MHz</span></span>
+            <section class="banner-carousel" id="bannerCarousel" aria-label="Launcher banners" aria-roledescription="carousel" tabindex="0">
+                <div class="banner-viewport">
+                    <div class="banner-slide is-active" role="group" aria-roledescription="slide" aria-label="PC Information">
+                        <div class="page-pc-info" id="pcInfoList">
+                            <div class="pc-info-empty">No PC information configured.</div>
                         </div>
-                        <span class="spec-extra">(Used: 8GB)</span>
                     </div>
-                    <div class="spec-item">
-                        <div class="spec-label">
-                            <img src="assets/icons/cpu.svg" alt="">
-                            <span>CPU: <span class="spec-value">RYZEN 5 5600GT</span></span>
-                        </div>
-                        <span class="spec-extra">—</span>
+                    <div class="banner-slide banner-promo" role="group" aria-roledescription="slide" aria-label="ROS Legacy" aria-hidden="true" inert>
+                        <img src="assets/banners/ros-legacy.png" width="1074" height="200" alt="ROS Legacy">
                     </div>
-                    <div class="spec-item">
-                        <div class="spec-label">
-                            <img src="assets/icons/image.svg" alt="">
-                            <span>GPU: <span class="spec-value">NVIDIA GeForce RTX 4080</span></span>
-                        </div>
-                        <span class="spec-extra">(VRAM: 16GB)</span>
+                    <div class="banner-slide banner-promo" role="group" aria-roledescription="slide" aria-label="CrossFire PH" aria-hidden="true" inert>
+                        <img src="assets/banners/crossfire-ph.png" width="1074" height="200" alt="CrossFire PH">
                     </div>
-                    <div class="spec-item">
-                        <div class="spec-label">
-                            <img src="assets/icons/wifi.svg" alt="">
-                            <span>Network: </span>
-                        </div> 
-                        <span class="spec-extra">1Gbps / 100Mbps</span>
+                    <div class="banner-slide banner-promo" role="group" aria-roledescription="slide" aria-label="Roblox" aria-hidden="true" inert>
+                        <img src="assets/banners/roblox.png" width="1074" height="200" alt="Roblox">
+                    </div>
+                    <div class="banner-slide banner-promo" role="group" aria-roledescription="slide" aria-label="Announcement" aria-hidden="true" inert>
+                        <img src="assets/banners/announcement.png" width="1074" height="200" alt="Announcement">
                     </div>
                 </div>
-            </div>
+            </section>
             <div class="page-header animate-in">
                 <h1 class="page-title" id="pageTitle">Game Library</h1>
                 <div class="header-actions">
@@ -348,7 +327,7 @@
                 <button type="button" role="tab" id="settings-tab-general" aria-controls="settings-general" aria-selected="true">General</button>
                 <button type="button" role="tab" id="settings-tab-control" aria-controls="settings-control" aria-selected="false" tabindex="-1">Control Panel</button>
                 <button type="button" role="tab" id="settings-tab-policy" aria-controls="settings-policy" aria-selected="false" tabindex="-1">Local Group Policy</button>
-                <button type="button" role="tab" id="settings-tab-chrome" aria-controls="settings-chrome" aria-selected="false" tabindex="-1">Chrome Protection</button>
+                <button type="button" role="tab" id="settings-tab-application-security" aria-controls="settings-application-security" aria-selected="false" tabindex="-1">Application Security</button>
             </div>
             <div class="settings-panel" id="settings-general" role="tabpanel" aria-labelledby="settings-tab-general">
                 <div class="settings-section-header">
@@ -543,24 +522,47 @@
                     <button class="btn btn-play" onclick="openLocalGroupPolicyEditor()">Open Local Group Policy Editor</button>
                 </div>
             </div>
-            <div id="settings-chrome" role="tabpanel" aria-labelledby="settings-tab-chrome" hidden>
-                <div class="tool-presets-panel chrome-protection">
-                    <strong id="chromeStatus" role="status">Checking Windows policy?</strong>
-                    <div id="chromeDetail"></div>
-                    <div>Last policy synchronization <span id="chromeSync">Never</span></div>
-                    <div>Detected Google Chrome files</div>
-                    <ul id="chromePaths"></ul>
-                    <label for="chromeSample">Additional Chrome file path</label>
-                    <input id="chromeSample" class="form-input" maxlength="1024" placeholder="Optional installer or copied executable">
-                    <label><input type="checkbox" id="chromeInstall"> Block Chrome installation</label>
-                    <label><input type="checkbox" id="chromeExecution" checked> Block existing Chrome execution</label>
-                    <label><input type="checkbox" id="chromePortable" checked> Block portable Chrome</label>
+            <div id="settings-application-security" role="tabpanel" aria-labelledby="settings-tab-application-security" hidden>
+                <div class="tool-presets-panel application-security">
+                    <h3>Application Security</h3>
+                    <p>Control unauthorized Windows applications.</p>
+                    <fieldset>
+                        <legend>Application Restrictions</legend>
+                        <label><input type="checkbox" id="appSecurityExecution" checked> Block unauthorized applications</label>
+                        <label><input type="checkbox" id="appSecurityMsi" checked> Block installers (.MSI)</label>
+                        <label><input type="checkbox" id="appSecurityPortable" checked> Block portable applications</label>
+                        <label><input type="checkbox" id="appSecurityGames" checked> Allow Steam and installed games</label>
+                        <label><input type="checkbox" id="appSecurityStartup" checked> Start protection automatically with Windows</label>
+                        <p>The executable allowlist applies on every drive. Approve each game, updater, and dependency before enforcing.</p>
+                    </fieldset>
+                    <h4>Windows Security Status</h4>
+                    <dl>
+                        <dt>Application Identity service</dt><dd id="appSecurityService">Unknown</dd>
+                        <dt>AppLocker policy</dt><dd id="appSecurityPolicy">Unknown</dd>
+                        <dt>Windows compatibility</dt><dd id="appSecurityCompatibility">Unknown</dd>
+                        <dt>Current protection mode</dt><dd id="appSecurityMode">Checking</dd>
+                        <dt>Last policy synchronization</dt><dd id="appSecuritySync">Never</dd>
+                        <dt>Last enforcement error</dt><dd id="appSecurityError">None recorded</dd>
+                        <dt>Approved application rules</dt><dd id="appSecurityRules">Unknown</dd>
+                    </dl>
+                    <div id="appSecurityDetail" role="status"></div>
                     <div class="settings-actions">
-                        <button class="btn" id="chromeRefresh">Refresh Status</button>
-                        <button class="btn btn-play" id="chromeAudit">Start Audit</button>
-                        <button class="btn btn-play" id="chromeEnable" disabled>Enable Protection</button>
-                        <button class="btn btn-danger" id="chromeDisable" disabled>Disable Protection</button>
+                        <button class="btn" id="appSecurityRefresh">Refresh Status</button>
+                        <button class="btn btn-play" id="appSecurityAudit">Start Audit</button>
+                        <button class="btn btn-play" id="appSecurityEnable" disabled>Enable Protection</button>
+                        <button class="btn btn-danger" id="appSecurityDisable" disabled>Disable Protection</button>
                     </div>
+                    <h4>Approved Applications</h4>
+                    <ul id="appSecurityApproved"></ul>
+                    <label for="appSecurityPath">Application, script, or MSI file path</label>
+                    <input id="appSecurityPath" class="form-input" maxlength="1024">
+                    <label><input type="checkbox" id="appSecurityGameApproval"> Game or game component</label>
+                    <div class="settings-actions">
+                        <button class="btn btn-play" id="appSecurityApprove">Approve Application</button>
+                        <button class="btn" id="appSecurityDetect">Refresh Application Detection</button>
+                    </div>
+                    <h4>Detected Applications</h4>
+                    <ul id="appSecurityDetected"></ul>
                 </div>
             </div>
         </div>
@@ -696,9 +698,10 @@
     <script src="src/renderer/shared/clock.js"></script>
     <script src="src/renderer/features/ownerSettings.js"></script>
     <script src="src/renderer/features/controlPanel.js"></script>
-    <script src="src/renderer/features/chromeProtection.js"></script>
+    <script src="src/renderer/features/applicationSecurity.js"></script>
     <script src="src/renderer/features/driveAccessPolicy.js"></script>
     <script src="src/renderer/features/discord.js"></script>
+    <script src="src/renderer/features/bannerCarousel.js"></script>
     <script src="src/renderer/core/init.js"></script>
 </body>
 </html>

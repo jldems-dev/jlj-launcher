@@ -5,7 +5,7 @@ const { pathToFileURL } = require("node:url");
 const { app, dialog, shell } = require('electron');
 const systemActivityService = require("../services/systemActivityService");
 const { manageDriveAccessPolicy } = require("../services/driveAccessPolicyService");
-const { createChromeProtection, validateRequest } = require("../services/chromeProtectionService");
+const { createApplicationSecurity, validateApplicationSecurityRequest } = require("../services/applicationSecurityService");
 const { createDiscordService } = require("../services/discordService");
 
 const execAsync = util.promisify(exec);
@@ -35,7 +35,30 @@ function registerIpcHandlers({
 }) {
   const discord = createDiscordService();
   const launcherUrl = pathToFileURL(path.join(app.getAppPath(), "index.html")).href;
-  const chrome = createChromeProtection();
+  const applicationSecurity = createApplicationSecurity({
+    launcherPath: process.execPath,
+    packaged: app.isPackaged,
+    getCandidates: async () => {
+      const [games, discordStatus] = await Promise.allSettled([
+        detectionService?.scanForInstalledGames(),
+        discord.status?.(),
+      ]);
+      const detected = games.status === "fulfilled" ? games.value ?? [] : [];
+      const applications = [];
+      if (process.env.LOCALAPPDATA && discordStatus.status === "fulfilled" && discordStatus.value?.version) {
+        const root = path.join(process.env.LOCALAPPDATA, "Discord");
+        applications.push(path.join(root, "Update.exe"), path.join(root, `app-${discordStatus.value.version}`, "Discord.exe"));
+      }
+      return {
+        games: [
+          path.join(app.getAppPath(), "instance", "Multiple ROBLOX.exe"),
+          ...[...(store.getGames?.() ?? []), ...detected].flatMap((game) => [game.detectedExePath, game.exePath]),
+        ],
+        applications,
+      };
+    },
+    audit: (entry) => store.recordApplicationSecurityEvent(entry),
+  });
   const trackedOwnerWindows = new WeakSet();
   let ownerFrame;
   let loginAttempt = 0;
@@ -266,21 +289,21 @@ function registerIpcHandlers({
   ipcMain.handle("cp:open-control-panel", ownerRequest(() => cpService.openWindowsControlPanel()));
   ipcMain.handle("cp:drive-access", ownerRequest(manageDriveAccessPolicy));
   ipcMain.handle("cp:open-gpedit", ownerRequest(() => cpService.openLocalGroupPolicyEditor()));
-  let confirmingChrome = false;
-  ipcMain.handle("chrome:protection", launcherRequest(async (contents, frame, action, options) => {
+  let confirmingApplicationSecurity = false;
+  ipcMain.handle("application-security:run", launcherRequest(async (contents, frame, action, options) => {
     if (frame !== ownerFrame) throw new Error("Owner login required.");
-    const request = validateRequest(action, options);
-    if (confirmingChrome) throw new Error("A Chrome protection confirmation is already open.");
-    if (action !== "enable") return chrome.run(action, request);
+    validateApplicationSecurityRequest(action, options);
+    if (confirmingApplicationSecurity) throw new Error("An Application Security confirmation is already open.");
+    if (action !== "enable") return applicationSecurity.run(action, options);
 
     const attempt = loginAttempt;
-    confirmingChrome = true;
+    confirmingApplicationSecurity = true;
     try {
       const { response } = await dialog.showMessageBox(getMainWindow(), {
         type: "warning",
-        title: "Enable Chrome Protection",
+        title: "Enable Application Security",
         message: "Enforce the audited AppLocker rules?",
-        detail: "Confirm that you reviewed the audit events and tested the apps you need. The restrictions apply to everyone using this Windows account.",
+        detail: "Confirm that you reviewed Windows AppLocker audit events and tested the launcher, games, updaters, and required tools under a standard customer account. The policy applies to standard users on this PC.",
         buttons: ["Cancel", "Enable Protection"],
         defaultId: 0,
         cancelId: 0,
@@ -291,9 +314,9 @@ function registerIpcHandlers({
           contents.mainFrame !== frame || frame.url !== launcherUrl) {
         throw new Error("Owner login required.");
       }
-      return chrome.run(action, request);
+      return applicationSecurity.run(action, options);
     } finally {
-      confirmingChrome = false;
+      confirmingApplicationSecurity = false;
     }
   }));
 }

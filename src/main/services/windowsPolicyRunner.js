@@ -55,7 +55,7 @@ $ErrorActionPreference = 'Stop'
 $bytes = [IO.File]::ReadAllBytes($request.file)
 $sha = [Security.Cryptography.SHA256]::Create()
 try { $actualHash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() }
-if ($actualHash -ne $request.digest) { throw 'The drive or Chrome policy request changed during elevation.' }
+if ($actualHash -ne $request.digest) { throw 'The Windows policy request changed during elevation.' }
 $envelope = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
 $request = $envelope.request
 & ([ScriptBlock]::Create($envelope.script))`;

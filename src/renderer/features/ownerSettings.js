@@ -26,7 +26,7 @@ function bindOwnerSettings() {
       $(item.getAttribute("aria-controls")).hidden = !selected;
     });
     if (tab.id === "settings-tab-control") checkCpStatus();
-    if (tab.id === "settings-tab-chrome") refreshChromeProtection();
+    if (tab.id === "settings-tab-application-security") refreshApplicationSecurity();
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", () => select(tab));
@@ -43,7 +43,7 @@ function bindOwnerSettings() {
       select(tabs[target]);
     });
   });
-  bindChromeProtection();
+  bindApplicationSecurity();
   bindDriveAccessPolicy();
   $("savePcSpecButton")?.addEventListener("click", savePcSpecFromSettings);
   $("clearPcSpecButton")?.addEventListener("click", clearPcSpecForm);
@@ -236,7 +236,7 @@ async function openOwnerSettings() {
   const tab = document.querySelector(".settings-tabs [aria-selected=true]");
   tab?.focus();
   if (tab?.id === "settings-tab-control") checkCpStatus();
-  if (tab?.id === "settings-tab-chrome") refreshChromeProtection();
+  if (tab?.id === "settings-tab-application-security") refreshApplicationSecurity();
 }
 
 function closeOwnerSettings() {
