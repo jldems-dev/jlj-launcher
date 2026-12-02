@@ -168,7 +168,7 @@ test("requests UAC only for explicit status checks and carries the same Windows 
       assert.equal(require("node:crypto").createHash("sha256").update(data).digest("hex"), digest);
       const { request } = JSON.parse(data);
       assert.deepEqual(request, { action: "status", elevate: true, expectedSid: sid });
-      return '{"state":"audit","managed":true}';
+      return { stdout: '{"state":"audit","managed":true}', stderr: "" };
     },
   });
   assert.deepEqual(await service.run("status", {}), {

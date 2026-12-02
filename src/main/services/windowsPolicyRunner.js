@@ -16,11 +16,34 @@ $request = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${input}
 
 function runElevated(command) {
   return new Promise((resolve, reject) => {
-    sudo.exec(command, { name: "JLJ Launcher" }, (error, stdout) => {
-      if (error) reject(new Error("Windows elevation failed. " + error.message));
-      else resolve(stdout);
+    sudo.exec(command, { name: "JLJ Launcher" }, (error, stdout, stderr) => {
+      if (error) {
+        const detail = stderr?.trim() || error.message.replace("Command failed: " + command, "").trim();
+        reject(new Error("Windows elevation failed. " + detail, { cause: error }));
+      } else {
+        resolve({ stdout, stderr });
+      }
     });
   });
+}
+
+function parseResponse({ stdout, stderr }) {
+  try {
+    const response = JSON.parse(stdout);
+    if (!response || typeof response !== "object" || Array.isArray(response) ||
+        ("elevationSid" in response && (typeof response.elevationSid !== "string" ||
+          !/^S-\d+(?:-\d+)+$/i.test(response.elevationSid))) ||
+        ![response.state, response.configured, response.error, response.elevationSid].some(
+          (value) => typeof value === "string" && value.length > 0) ||
+        ("events" in response && (!Array.isArray(response.events) ||
+          !response.events.every((event) => typeof event === "string")))) {
+      throw new Error("Expected a Windows policy response object");
+    }
+    return response;
+  } catch (error) {
+    const detail = stderr?.trim() || error.message;
+    throw new Error("Invalid Windows policy response. " + detail, { cause: error });
+  }
 }
 
 async function runWindowsPolicy({
@@ -36,8 +59,11 @@ async function runWindowsPolicy({
   });
   result.child?.stdin.on("error", () => {});
   result.child?.stdin.end(requestScript({ ...request, source }) + "\n" + script);
-  const { stdout } = await result;
-  const state = JSON.parse(stdout.trim());
+  const output = await result.catch((error) => {
+    const detail = error.stderr?.trim() || error.code || error.signal || error.message;
+    throw new Error("Windows policy helper failed. " + detail, { cause: error });
+  });
+  const state = parseResponse(output);
   if (!state.elevationSid || !allowElevation) return state;
 
   // The elevation command authenticates the exact request and source bytes
@@ -60,8 +86,7 @@ $envelope = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
 $request = $envelope.request
 & ([ScriptBlock]::Create($envelope.script))`;
     const encoded = Buffer.from(bootstrap, "utf16le").toString("base64");
-    const output = await elevate(`"${shell}" ${args.join(" ")} -EncodedCommand ${encoded}`);
-    const elevatedState = JSON.parse(output.trim());
+    const elevatedState = parseResponse(await elevate(`"${shell}" ${args.join(" ")} -EncodedCommand ${encoded}`));
     if (elevatedState.elevationSid) throw new Error("Windows did not grant administrator privileges.");
     return elevatedState;
   } finally {

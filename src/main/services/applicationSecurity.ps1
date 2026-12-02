@@ -522,164 +522,171 @@ function Assert-ProtectedInstallItem($Item, $Trusted, $Modification) {
     }
 }
 
-try {
-    $result.machine = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name MachineGuid -ErrorAction SilentlyContinue
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $admin = ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    if ($request.action -ne 'status' -and !$admin) {
-        $result.state = 'needsElevation'
-        $result.elevationSid = $identity.User.Value
-        $result | ConvertTo-Json -Depth 10 -Compress
-        return
-    }
-    $result.service = [string](Get-Service $serviceName -ErrorAction SilentlyContinue).Status
+# Application Security entry point
+function Invoke-ApplicationSecurity {
+    $ProgressPreference = 'SilentlyContinue'
     try {
-        $unsupported = Get-Compatibility
-        $result.compatibility = if ($unsupported) { $unsupported } else { 'Compatible' }
-    } catch {
-        $result.compatibility = 'Windows management scope could not be verified. ' + $_.Exception.Message
-        if ($admin -and $request.action -ne 'disable') { throw }
-    }
-    $stored = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).State
-    if ($stored) {
-        foreach ($property in ($stored | ConvertFrom-Json).PSObject.Properties) { $record[$property.Name] = $property.Value }
-    }
-    if ($request.action -eq 'status' -and !$admin) {
-        try { Read-Status } catch {
+        $result.machine = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name MachineGuid -ErrorAction SilentlyContinue
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $admin = ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ($request.action -ne 'status' -and !$admin) {
             $result.state = 'needsElevation'
-            $result.detail = $_.Exception.Message
+            $result.elevationSid = $identity.User.Value
+            return
         }
-        $legacy = (Get-ItemProperty -LiteralPath $legacyKey -ErrorAction SilentlyContinue).State
-        if (!$record.expected -and !$record.legacyRestored -and $legacy -and ($legacy | ConvertFrom-Json).expected) {
-            $result.managed = $true
-            $result.state = 'legacy'
-            $result.detail = 'Disable the previous Chrome policy to restore its backup before starting Application Security.'
+        $result.service = [string](Get-Service $serviceName -ErrorAction SilentlyContinue).Status
+        try {
+            $unsupported = Get-Compatibility
+            $result.compatibility = if ($unsupported) { $unsupported } else { 'Compatible' }
+        } catch {
+            $result.compatibility = 'Windows management scope could not be verified. ' + $_.Exception.Message
+            if ($admin -and $request.action -ne 'disable') { throw }
         }
-        $result.elevationSid = $identity.User.Value
-        if ($unsupported) { $result.state = 'unsupported'; $result.detail = $unsupported }
-        $result | ConvertTo-Json -Depth 10 -Compress
-        return
-    }
-    $mutex = [Threading.Mutex]::new($false, 'Global\JLJLauncherApplicationSecurity')
-    try { $ownsMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
-    if (!$ownsMutex) { throw 'Another Application Security operation is running.' }
-    # Re-read the journal after acquiring the machine-wide lock.
-    $record = @{ approved = @() }
-    $stored = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).State
-    if ($stored) {
-        foreach ($property in ($stored | ConvertFrom-Json).PSObject.Properties) { $record[$property.Name] = $property.Value }
-    }
-    if ($unsupported -and $request.action -ne 'disable') {
-        $result.state = 'unsupported'
-        $result.detail = $unsupported
-    } else {
-        Repair-InterruptedChange
-        $local = Get-Policy
-        $legacy = (Get-ItemProperty -LiteralPath $legacyKey -ErrorAction SilentlyContinue).State
-        if ($legacy) { $legacy = $legacy | ConvertFrom-Json }
-        $legacyActive = !$record.expected -and !$record.legacyRestored -and [bool]$legacy.expected
-        $result.managed = [bool]($record.expected -or $legacyActive)
-        switch ($request.action) {
-            'detect' { $result.detected = @(Get-DetectedApplications) }
-            { $_ -in @('approve', 'remove') } {
-                if ($record.mode -eq 'enforced') { throw 'Disable protection before editing approved applications.' }
-                if ($request.action -eq 'approve') {
-                    $app = Read-Application $request.path
-                    $rule = Get-ApplicationRule $app
-                    $record.approved = @($record.approved | Where-Object path -ne $app.path) + @(
-                        @{ path = $app.path; publisher = $app.publisher; signature = $app.signature
-                           rule = $rule.OuterXml; type = $rule.ParentNode.Type
-                           game = [bool]$request.game -and $app.path -ne $request.launcherPath }
-                    )
-                    Add-Event 'application approved'
-                } else {
-                    $record.approved = @($record.approved | Where-Object path -ne $request.path)
-                    Add-Event 'application removed'
-                }
-                $record.needsAudit = [bool]$record.expected
-                Save-Record
+        $stored = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).State
+        if ($stored) {
+            foreach ($property in ($stored | ConvertFrom-Json).PSObject.Properties) { $record[$property.Name] = $property.Value }
+        }
+        if ($request.action -eq 'status' -and !$admin) {
+            try { Read-Status } catch {
+                $result.state = 'needsElevation'
+                $result.detail = $_.Exception.Message
             }
-            'audit' {
-                if ($legacyActive) { throw 'Select Disable Protection to restore the previous Chrome policy before starting Application Security audit.' }
-                if ($record.mode -eq 'enforced') { throw 'Disable enforcement before creating a new audit policy.' }
-                $baseline = $local
-                if ($record.expected) {
-                    Assert-Policy ([xml]$record.expected)
-                    $baseline = Get-Baseline $local ([xml]$record.expected) ([xml]$record.baseline) $record.types
-                }
-                if ((Get-Collections $baseline).Count -and (Get-Service $serviceName).Status -ne 'Running') {
-                    throw 'Existing AppLocker rules are present while Application Identity is stopped. Review those rules in Windows before starting the service.'
-                }
-                $config = $request | Select-Object execution, msi, portable, games, startup
-                $nextPolicy = New-AuditPolicy $baseline $config
-                $next = $record.Clone()
-                if (!$record.expected) { $next.service = Get-ServiceConfig; $next.baseline = $baseline.OuterXml }
-                $next.expected = $nextPolicy.policy.OuterXml
-                $next.types = $nextPolicy.types
-                $next.config = $config
-                $next.mode = 'audit'
-                $next.needsAudit = $false
-                Apply-Change $local $nextPolicy.policy $next
-                Add-Event 'audit started'
+            $legacy = (Get-ItemProperty -LiteralPath $legacyKey -ErrorAction SilentlyContinue).State
+            if (!$record.expected -and !$record.legacyRestored -and $legacy -and ($legacy | ConvertFrom-Json).expected) {
+                $result.managed = $true
+                $result.state = 'legacy'
+                $result.detail = 'Disable the previous Chrome policy to restore its backup before starting Application Security.'
             }
-            'enable' {
-                if ($record.mode -ne 'audit' -or $record.needsAudit) { throw 'Start a fresh audit with the current approvals before enforcing.' }
-                Assert-Policy ([xml]$record.expected)
-                if ('Exe' -in $record.types) {
-                    $installedLauncher = Assert-LauncherInstall
-                    $launcherRule = ([xml]$record.expected).SelectSingleNode("//RuleCollection[@Type='Exe']/FilePathRule[@Name='JLJ Launcher installation']/Conditions/FilePathCondition")
-                    if (!$launcherRule -or $launcherRule.Path -ne $installedLauncher.path) {
-                        throw 'Approve the protected launcher installation and start a fresh audit before enforcing.'
-                    }
-                }
-                [xml]$desired = $record.expected
-                foreach ($collection in (Get-Collections $desired)) {
-                    # Enforcing scripts can constrain the existing in-memory PowerShell helper used for recovery.
-                    if ($collection.Type -in $record.types -and $collection.Type -ne 'Script') {
-                        $collection.EnforcementMode = 'Enabled'
-                    }
-                }
-                $next = $record.Clone()
-                $next.mode = 'enforced'
-                $next.expected = $desired.OuterXml
-                Apply-Change $local $desired $next
-                Add-Event 'protection enabled'
-                Add-Event 'enforcement completed'
-            }
-            'disable' {
-                if ($record.expected -or $legacyActive) {
-                    if ($legacyActive) {
-                        if ($legacy.pending) { throw 'The previous Chrome policy has an incomplete transaction. Use the recovery procedure.' }
-                        Assert-Policy ([xml]$legacy.expected)
-                        [xml]$desired = $legacy.backup
+            $result.elevationSid = $identity.User.Value
+            if ($unsupported) { $result.state = 'unsupported'; $result.detail = $unsupported }
+            return
+        }
+        $mutex = [Threading.Mutex]::new($false, 'Global\JLJLauncherApplicationSecurity')
+        try { $ownsMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
+        if (!$ownsMutex) { throw 'Another Application Security operation is running.' }
+        # Re-read the journal after acquiring the machine-wide lock.
+        $record = @{ approved = @() }
+        $stored = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).State
+        if ($stored) {
+            foreach ($property in ($stored | ConvertFrom-Json).PSObject.Properties) { $record[$property.Name] = $property.Value }
+        }
+        if ($unsupported -and $request.action -ne 'disable') {
+            $result.state = 'unsupported'
+            $result.detail = $unsupported
+        } else {
+            Repair-InterruptedChange
+            $local = Get-Policy
+            $legacy = (Get-ItemProperty -LiteralPath $legacyKey -ErrorAction SilentlyContinue).State
+            if ($legacy) { $legacy = $legacy | ConvertFrom-Json }
+            $legacyActive = !$record.expected -and !$record.legacyRestored -and [bool]$legacy.expected
+            $result.managed = [bool]($record.expected -or $legacyActive)
+            switch ($request.action) {
+                'detect' { $result.detected = @(Get-DetectedApplications) }
+                { $_ -in @('approve', 'remove') } {
+                    if ($record.mode -eq 'enforced') { throw 'Disable protection before editing approved applications.' }
+                    if ($request.action -eq 'approve') {
+                        $app = Read-Application $request.path
+                        $rule = Get-ApplicationRule $app
+                        $record.approved = @($record.approved | Where-Object path -ne $app.path) + @(
+                            @{ path = $app.path; publisher = $app.publisher; signature = $app.signature
+                               rule = $rule.OuterXml; type = $rule.ParentNode.Type
+                               game = [bool]$request.game -and $app.path -ne $request.launcherPath }
+                        )
+                        Add-Event 'application approved'
                     } else {
-                        $desired = Get-Baseline $local ([xml]$record.expected) ([xml]$record.baseline) $record.types
+                        $record.approved = @($record.approved | Where-Object path -ne $request.path)
+                        Add-Event 'application removed'
                     }
-                    $next = @{ approved = $record.approved; legacyRestored = $true }
-                    Apply-Change $local $desired $next -Disable
-                    $legacyActive = $false
-                    Add-Event 'policy restored'
-                    Add-Event 'protection disabled'
+                    $record.needsAudit = [bool]$record.expected
+                    Save-Record
+                }
+                'audit' {
+                    if ($legacyActive) { throw 'Select Disable Protection to restore the previous Chrome policy before starting Application Security audit.' }
+                    if ($record.mode -eq 'enforced') { throw 'Disable enforcement before creating a new audit policy.' }
+                    $baseline = $local
+                    if ($record.expected) {
+                        Assert-Policy ([xml]$record.expected)
+                        $baseline = Get-Baseline $local ([xml]$record.expected) ([xml]$record.baseline) $record.types
+                    }
+                    if ((Get-Collections $baseline).Count -and (Get-Service $serviceName).Status -ne 'Running') {
+                        throw 'Existing AppLocker rules are present while Application Identity is stopped. Review those rules in Windows before starting the service.'
+                    }
+                    $config = $request | Select-Object execution, msi, portable, games, startup
+                    $nextPolicy = New-AuditPolicy $baseline $config
+                    $next = $record.Clone()
+                    if (!$record.expected) { $next.service = Get-ServiceConfig; $next.baseline = $baseline.OuterXml }
+                    $next.expected = $nextPolicy.policy.OuterXml
+                    $next.types = $nextPolicy.types
+                    $next.config = $config
+                    $next.mode = 'audit'
+                    $next.needsAudit = $false
+                    Apply-Change $local $nextPolicy.policy $next
+                    Add-Event 'audit started'
+                }
+                'enable' {
+                    if ($record.mode -ne 'audit' -or $record.needsAudit) { throw 'Start a fresh audit with the current approvals before enforcing.' }
+                    Assert-Policy ([xml]$record.expected)
+                    if ('Exe' -in $record.types) {
+                        $installedLauncher = Assert-LauncherInstall
+                        $launcherRule = ([xml]$record.expected).SelectSingleNode("//RuleCollection[@Type='Exe']/FilePathRule[@Name='JLJ Launcher installation']/Conditions/FilePathCondition")
+                        if (!$launcherRule -or $launcherRule.Path -ne $installedLauncher.path) {
+                            throw 'Approve the protected launcher installation and start a fresh audit before enforcing.'
+                        }
+                    }
+                    [xml]$desired = $record.expected
+                    foreach ($collection in (Get-Collections $desired)) {
+                        # Enforcing scripts can constrain the existing in-memory PowerShell helper used for recovery.
+                        if ($collection.Type -in $record.types -and $collection.Type -ne 'Script') {
+                            $collection.EnforcementMode = 'Enabled'
+                        }
+                    }
+                    $next = $record.Clone()
+                    $next.mode = 'enforced'
+                    $next.expected = $desired.OuterXml
+                    Apply-Change $local $desired $next
+                    Add-Event 'protection enabled'
+                    Add-Event 'enforcement completed'
+                }
+                'disable' {
+                    if ($record.expected -or $legacyActive) {
+                        if ($legacyActive) {
+                            if ($legacy.pending) { throw 'The previous Chrome policy has an incomplete transaction. Use the recovery procedure.' }
+                            Assert-Policy ([xml]$legacy.expected)
+                            [xml]$desired = $legacy.backup
+                        } else {
+                            $desired = Get-Baseline $local ([xml]$record.expected) ([xml]$record.baseline) $record.types
+                        }
+                        $next = @{ approved = $record.approved; legacyRestored = $true }
+                        Apply-Change $local $desired $next -Disable
+                        $legacyActive = $false
+                        Add-Event 'policy restored'
+                        Add-Event 'protection disabled'
+                    }
                 }
             }
+            Read-Status
+            if ($legacyActive) {
+                $result.managed = $true
+                $result.state = 'legacy'
+                $result.detail = 'Disable the previous Chrome policy to restore its backup before starting Application Security.'
+            }
         }
-        Read-Status
-        if ($legacyActive) {
-            $result.managed = $true
-            $result.state = 'legacy'
-            $result.detail = 'Disable the previous Chrome policy to restore its backup before starting Application Security.'
+    } catch {
+        $result.state = 'error'
+        $result.detail = $_.Exception.Message
+        if ($ownsMutex -and $request.action -ne 'detect') {
+            $record.lastError = $result.detail
+            $result.lastError = $record.lastError
+            try { Save-Record } catch { $result.detail += " Windows could not save the error: $($_.Exception.Message)" }
         }
+    } finally {
+        if ($ownsMutex) { $mutex.ReleaseMutex() }
+        if ($mutex) { $mutex.Dispose() }
     }
-} catch {
-    $result.state = 'error'
-    $result.detail = $_.Exception.Message
-    if ($ownsMutex -and $request.action -ne 'detect') {
-        $record.lastError = $result.detail
-        $result.lastError = $record.lastError
-        try { Save-Record } catch { $result.detail += " Windows could not save the error: $($_.Exception.Message)" }
-    }
-} finally {
-    if ($ownsMutex) { $mutex.ReleaseMutex() }
-    if ($mutex) { $mutex.Dispose() }
 }
-$result | ConvertTo-Json -Depth 10 -Compress
+
+# Keep the process output reserved for the response, including on early return.
+Invoke-ApplicationSecurity 3>&1 4>&1 5>&1 6>&1 | ForEach-Object {
+    [Console]::Error.WriteLine([string]$_)
+}
+[Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 10 -Compress))

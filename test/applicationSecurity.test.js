@@ -62,12 +62,15 @@ const config = { execution: true, portable: true, msi: true, games: true, startu
 
 async function runPolicyFixture(fixture) {
   const source = readFileSync(require.resolve("../src/main/services/applicationSecurity.ps1"), "utf8");
-  const definitions = source.slice(0, source.indexOf("try {\n    $result.machine"));
+  const entryPoint = source.search(/^# Application Security entry point\r?$/m);
+  assert.ok(entryPoint >= 0, "The PowerShell helper must mark its entry point");
+  const definitions = source.slice(0, entryPoint);
   const run = promisify(execFile)("powershell.exe", [
     "-NoProfile", "-NonInteractive", "-Command", "& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))",
   ]);
   run.child.stdin.end(definitions + fixture);
-  const { stdout } = await run;
+  const { stdout, stderr } = await run;
+  assert.equal(stderr.trim(), "", "Unexpected diagnostics from the policy fixture");
   return JSON.parse(stdout);
 }
 
