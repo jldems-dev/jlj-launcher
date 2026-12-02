@@ -385,7 +385,7 @@ body {
 }
 
 .nav-section {
-    margin-bottom: 28px;
+    margin-bottom: 10px;
 }
 
 .nav-header {
@@ -481,7 +481,7 @@ body {
 
 .banner-carousel:has(.banner-promo.is-active) {
     /* Allow 1074px of artwork plus the two card borders. */
-    max-width: 1076px;
+    max-width: 1400;
 }
 
 .banner-slide:not(.is-active) {
