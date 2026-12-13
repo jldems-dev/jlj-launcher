@@ -169,17 +169,6 @@ function createGameStore(app, rootDir = process.cwd()) {
     `);
 
     db.run(`
-      CREATE TABLE IF NOT EXISTS application_security_audit (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        timestamp TEXT NOT NULL,
-        machine TEXT NOT NULL,
-        operation TEXT NOT NULL,
-        result TEXT NOT NULL,
-        details TEXT NOT NULL
-      );
-    `);
-
-    db.run(`
       CREATE TABLE IF NOT EXISTS left4dead2_maps (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         value TEXT NOT NULL UNIQUE,
@@ -407,12 +396,8 @@ function createGameStore(app, rootDir = process.cwd()) {
   }
 
   function getNextId() {
-    if (data.games.length === 0) return 1;
-    const numericIds = data.games
-      .map((game) => Number(game.id))
-      .filter((id) => !Number.isNaN(id));
-    if (numericIds.length === 0) return 1;
-    return Math.max(...numericIds) + 1;
+    const lastId = db.exec("SELECT seq FROM sqlite_sequence WHERE name = 'games';");
+    return (lastId[0]?.values[0][0] ?? 0) + 1;
   }
 
   function saveCoverImage({ gameDir, fileName, data, ext }) {
@@ -533,23 +518,48 @@ function createGameStore(app, rootDir = process.cwd()) {
     persist();
   }
 
-  function recordApplicationSecurityEvent({ timestamp, machine, operation, result, details }) {
-    db.run(
-      "INSERT INTO application_security_audit (timestamp, machine, operation, result, details) VALUES (?, ?, ?, ?, ?);",
-      [timestamp, machine, operation, result, JSON.stringify(details)],
-    );
-    persist();
-  }
-
   function deleteSetting(key) {
     db.run("DELETE FROM settings WHERE key = ?;", [key]);
     persist();
+  }
+
+  function getGameLibraryOrder() {
+    try {
+      const ids = JSON.parse(getSetting("gameLibraryOrder"));
+      return Array.isArray(ids) ? ids.filter(Number.isSafeInteger) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveGameLibraryOrder(ids) {
+    const gameIds = new Set(data.games.map(({ id }) => id));
+    if (!Array.isArray(ids) || ids.length !== gameIds.size ||
+        !ids.every((id) => gameIds.delete(id)) || gameIds.size !== 0) {
+      throw new Error("Game library changed. Reload it before rearranging games.");
+    }
+    setSetting("gameLibraryOrder", JSON.stringify(ids));
+  }
+
+  function getGameLibrarySorting() {
+    return { order: getGameLibraryOrder(), mode: getSetting("gameLibrarySort") };
+  }
+
+  function saveGameLibrarySort(mode) {
+    if (!["custom", "name-asc", "name-desc", "newest", "oldest"].includes(mode)) {
+      throw new Error("Unsupported game library sort.");
+    }
+    setSetting("gameLibrarySort", mode);
   }
 
   return {
     init,
     save,
     getGames,
+    getGameLibraryOrder,
+    getGameLibrarySorting,
+    saveGameLibraryOrder,
+    saveGameLibrarySort,
     getLeft4Dead2Maps,
     getPcSpecs,
     savePcSpec,
@@ -565,7 +575,6 @@ function createGameStore(app, rootDir = process.cwd()) {
     getSetting,
     setSetting,
     deleteSetting,
-    recordApplicationSecurityEvent,
     verifyOwner,
     changePassword,
     getGcashNumber,

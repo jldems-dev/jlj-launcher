@@ -4,4 +4,3 @@ database/*.db
 .env
 *.txt
 *.md
-!APPLICATION_SECURITY.md

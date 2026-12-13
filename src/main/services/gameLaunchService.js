@@ -5,6 +5,7 @@ const { shell } = require('electron');
 const { GAME_PATTERNS } = require('../config/gamePatterns');
 const { execFile, spawn } = require("child_process");
 const runtimeState = require("./runtimeState");
+const ROBLOX_INSTALL_ERROR = 'Please install or update Roblox and try again.';
 
 function createGameLaunchService({ store, getMainWindow, detectionService, processService, trackingService, hideMainWindow }) {
     let steamStartupPromise = null;
@@ -188,25 +189,7 @@ function createGameLaunchService({ store, getMainWindow, detectionService, proce
         const exePath = await detectionService.findRobloxExe();
 
         if (!exePath) {
-            shell.openExternal('roblox://');
-
-            setTimeout(async () => {
-                let attempts = 0;
-                const checkInterval = setInterval(async () => {
-                    const running = await processService.isGameProcessRunning('roblox');
-                    if (running) {
-                        clearInterval(checkInterval);
-                        const processName = await processService.findProcessByNames(GAME_PATTERNS.roblox.processNames);
-                        if (processName) {
-                            trackingService.startProcessMonitor(gameId, processName, exePath || 'RobloxPlayerBeta.exe');
-                        }
-                    }
-                    attempts++;
-                    if (attempts > 20) clearInterval(checkInterval);
-                }, 3000);
-            }, 5000);
-
-            return;
+            throw new Error(ROBLOX_INSTALL_ERROR);
         }
 
         const game = store.findGame(gameId);
@@ -263,7 +246,7 @@ function createGameLaunchService({ store, getMainWindow, detectionService, proce
             store.save();
             await launchDirect(exePath, gameId);
         } else if (detectedMethod === 'roblox') {
-            launchRoblox(gameId);
+            throw new Error(ROBLOX_INSTALL_ERROR);
         } else {
             if (game.exePath && fs.existsSync(game.exePath)) {
                 await launchDirect(game.exePath, gameId);

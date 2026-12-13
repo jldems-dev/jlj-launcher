@@ -793,6 +793,43 @@ body {
     box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
 }
 
+.game-drag-handle {
+    position: absolute;
+    top: 44px;
+    left: 10px;
+    z-index: 3;
+    padding: 4px 8px;
+    border-radius: var(--radius);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.game-card.game-dragging {
+    opacity: 0.55;
+    cursor: grabbing;
+}
+
+.game-card[data-drop-position]::after {
+    content: "";
+    position: absolute;
+    z-index: 12;
+    inset-block: 0;
+    width: 4px;
+    background: var(--text-primary);
+    pointer-events: none;
+}
+
+.game-card[data-drop-position="before"]::after {
+    left: 0;
+}
+
+.game-card[data-drop-position="after"]::after {
+    right: 0;
+}
+
 .game-cover {
     position: relative;
     height: 260px;
@@ -1191,6 +1228,12 @@ body {
 
 .form-input::placeholder {
     color: var(--text-muted);
+}
+
+.game-executable-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
 }
 
 .form-select {
@@ -2260,43 +2303,6 @@ body {
     display: none;
 }
 
-.application-security {
-    display: grid;
-    gap: 10px;
-    overflow-wrap: anywhere;
-}
-
-.application-security ul {
-    margin: 0;
-    padding-left: 20px;
-    max-height: 8em;
-    overflow: auto;
-}
-
-.application-security fieldset {
-    display: grid;
-    gap: 6px;
-}
-
-.application-security dl {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: 4px 12px;
-    margin: 0;
-}
-
-.application-security dd {
-    margin: 0;
-}
-
-.application-security li button {
-    margin: 4px 0 4px 8px;
-}
-
-.application-security .settings-actions {
-    flex-wrap: wrap;
-}
-
 .drive-access-policy {
     display: grid;
     gap: 10px;
@@ -2305,4 +2311,8 @@ body {
 
 .drive-access-policy .settings-actions {
     flex-wrap: wrap;
+}
+
+#ownerSettingsModal[hidden] {
+  display: none;
 }

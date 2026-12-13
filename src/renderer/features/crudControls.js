@@ -11,6 +11,7 @@ function bindCrudControls() {
     if (event.key === "Enter" && event.repeat) event.preventDefault();
   });
   $("addGameButton")?.addEventListener("click", addGame);
+  $("browseGameExecutableButton")?.addEventListener("click", browseGameExecutable);
   $("gameLaunchMethod")?.addEventListener("change", updateAppIdVisibility);
   $("confirmDeleteGameButton")?.addEventListener("click", delGame);
   $("cancelDeleteGameButton")?.addEventListener("click", closeDeleteModal);

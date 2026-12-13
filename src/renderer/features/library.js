@@ -13,9 +13,12 @@ function findGameById(gameId) {
 // ============================================================
 async function loadGames() {
   try {
-    State.allGames = window.electronAPI?.getGames
-      ? await window.electronAPI.getGames()
-      : [];
+    bindGameLibrarySorting();
+    const [games] = await Promise.all([
+      window.electronAPI?.getGames?.() ?? [],
+      loadGameLibrarySorting(),
+    ]);
+    State.allGames = games;
     applyFilters();
   } catch (error) {
     console.error("Failed to load games:", error);
@@ -47,7 +50,7 @@ function applyFilters() {
     );
   }
 
-  renderGames(filtered);
+  renderGames(sortLibraryGames(filtered));
 }
 
 function searchGames() {
@@ -180,7 +183,10 @@ function renderGames(gamesToRender) {
         : "";
 
       return `
-      <div class="game-card" data-title="${game.title.toLowerCase()}">
+      <div class="game-card" data-game-id="${Number(game.id)}" data-title="${game.title.toLowerCase()}">
+        ${canDragLibraryGames(gamesToRender.length)
+          ? '<span class="game-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>'
+          : ""}
         <div class="game-cover" onclick='launchGameById(${gameId})'>
           <img src="${game.cover}" alt="${game.title}" loading="lazy">
           ${statusBadge}
@@ -573,9 +579,7 @@ async function login() {
 
   loginInProgress = true;
   try {
-    const valid = window.electronAPI?.verifyOwner
-      ? await window.electronAPI.verifyOwner(username, password)
-      : username === "jldems" && password === "0925";
+    const valid = await window.electronAPI.verifyOwner(username, password);
 
     if (valid) {
       State.isOwnerLoggedIn = true;
@@ -710,6 +714,24 @@ function closeAddGameModal() {
   resetGameModal();
 }
 
+async function browseGameExecutable() {
+  if (!State.isOwnerLoggedIn) return;
+
+  const button = $("browseGameExecutableButton");
+  button.disabled = true;
+  try {
+    const exePath = await window.electronAPI.pickGameExecutable();
+    if (exePath && State.isOwnerLoggedIn && $("addGameModal").classList.contains("active")) {
+      $("gameExeManual").value = exePath;
+    }
+  } catch (error) {
+    console.error("Failed to select game executable:", error);
+    showToast("Could not select an executable. Choose an accessible .exe file.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function addGame() {
   if (!State.isOwnerLoggedIn) {
     showToast("Owner login required", "error");
@@ -736,7 +758,7 @@ async function addGame() {
   }
   if (!title) return showToast("Please enter a game title", "info");
   if (!genre) return showToast("Please select a genre", "info");
-  if (!manualPath) return showToast("Please enter an executable path", "info");
+  if (!manualPath) return showToast("Please select an executable path", "info");
 
   // Keep the existing cover during edits unless a replacement is uploaded.
   let cover =

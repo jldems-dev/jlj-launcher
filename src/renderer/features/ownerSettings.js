@@ -17,8 +17,12 @@ const PC_SPEC_FIELD_IDS = {
 let cachedPcSpecs = [];
 
 function bindOwnerSettings() {
+  const modal = $("ownerSettingsModal");
+  if (modal.dataset.settingsBound) return;
+  modal.dataset.settingsBound = "true";
   const tabs = [...document.querySelectorAll(".settings-tabs [role=tab]")];
   function select(tab) {
+    if (!State.isOwnerLoggedIn || $("ownerSettingsModal").hidden) return;
     tabs.forEach((item) => {
       const selected = item === tab;
       item.setAttribute("aria-selected", selected);
@@ -26,7 +30,6 @@ function bindOwnerSettings() {
       $(item.getAttribute("aria-controls")).hidden = !selected;
     });
     if (tab.id === "settings-tab-control") checkCpStatus();
-    if (tab.id === "settings-tab-application-security") refreshApplicationSecurity();
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", () => select(tab));
@@ -43,7 +46,6 @@ function bindOwnerSettings() {
       select(tabs[target]);
     });
   });
-  bindApplicationSecurity();
   bindDriveAccessPolicy();
   $("savePcSpecButton")?.addEventListener("click", savePcSpecFromSettings);
   $("clearPcSpecButton")?.addEventListener("click", clearPcSpecForm);
@@ -229,18 +231,28 @@ async function openOwnerSettings() {
     return;
   }
 
-  await loadServerUrlSetting();
-  await loadPcSpecsDisplay();
+  try {
+    if (!(await window.electronAPI.authorizeOwnerSettings())) return;
+  } catch {
+    closeOwnerSettings();
+    showToast("Owner login required", "error");
+    return;
+  }
   if (!State.isOwnerLoggedIn) return;
-  $("ownerSettingsModal")?.classList.add("active");
+  const modal = $("ownerSettingsModal");
+  modal.hidden = false;
+  modal.classList.add("active");
+  loadServerUrlSetting();
+  loadPcSpecsDisplay();
   const tab = document.querySelector(".settings-tabs [aria-selected=true]");
   tab?.focus();
   if (tab?.id === "settings-tab-control") checkCpStatus();
-  if (tab?.id === "settings-tab-application-security") refreshApplicationSecurity();
 }
 
 function closeOwnerSettings() {
-  $("ownerSettingsModal")?.classList.remove("active");
+  const modal = $("ownerSettingsModal");
+  modal.classList.remove("active");
+  modal.hidden = true;
 }
 
 function getPcSpecFormData() {

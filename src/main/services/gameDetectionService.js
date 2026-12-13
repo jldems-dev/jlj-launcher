@@ -4,31 +4,41 @@ const os = require('os');
 const { GAME_PATTERNS } = require('../config/gamePatterns');
 
 async function findRobloxExe() {
-    const versionsDir = path.join(os.homedir(), 'AppData', 'Local', 'Roblox', 'Versions');
-
-    if (!fs.existsSync(versionsDir)) {
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    const versionsDir = path.join(localAppData, 'Roblox', 'Versions');
+    let entries;
+    try {
+        entries = await fs.promises.readdir(versionsDir, { withFileTypes: true });
+    } catch (error) {
+        if (error.code !== 'ENOENT') console.error('Error finding Roblox:', error);
         return null;
     }
 
-    try {
-        const entries = fs.readdirSync(versionsDir, { withFileTypes: true });
+    let newest = null;
+    for (const entry of entries) {
+        if (!entry.isDirectory() || !/^version-.+$/i.test(entry.name)) continue;
 
-        for (const entry of entries) {
-            if (entry.isDirectory() && entry.name.startsWith('version-')) {
-                const exePath = path.join(versionsDir, entry.name, 'RobloxPlayerBeta.exe');
-                if (fs.existsSync(exePath)) {
-                    return exePath;
-                }
+        const versionDir = path.join(versionsDir, entry.name);
+        const exePath = path.join(versionDir, 'RobloxPlayerBeta.exe');
+        try {
+            const { mtimeMs } = await fs.promises.stat(versionDir);
+            if (newest && (mtimeMs < newest.mtimeMs ||
+                (mtimeMs === newest.mtimeMs && entry.name <= newest.name))) continue;
+
+            if ((await fs.promises.stat(exePath)).isFile()) {
+                newest = { exePath, mtimeMs, name: entry.name };
             }
+        } catch (error) {
+            if (error.code !== 'ENOENT') console.error('Error finding Roblox:', error);
         }
-    } catch (e) {
-        console.error('Error finding Roblox:', e);
     }
 
-    return null;
+    return newest?.exePath ?? null;
 }
 
 async function findGameExe(launchMethod) {
+    if (launchMethod === 'roblox') return findRobloxExe();
+
     const patterns = GAME_PATTERNS[launchMethod];
     if (!patterns) return null;
 

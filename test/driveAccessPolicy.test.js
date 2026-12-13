@@ -16,7 +16,7 @@ test("accepts only supported drive policy actions and Windows drive options", ()
 
 test("supports drive access from the owner-only Local Group Policy tab", () => {
   const html = readFileSync(require.resolve("../index.html"), "utf8");
-  const policyTab = html.split('id="settings-policy"')[1].split('id="settings-chrome"')[0];
+  const policyTab = html.split('id="settings-policy"')[1].split('id="deleteModal"')[0];
   assert.match(policyTab, /Prevent access to drives from My Computer/);
   assert.doesNotMatch(policyTab, /driveAccessCustomer|customer username/);
   for (const action of ["Refresh", "Enable", "Disable", "Rollback"]) {
@@ -65,4 +65,19 @@ test("rejects an elevation token from a different Windows account before loading
   result.child.stdin.end("$request = @{ expectedSid = 'S-1-5-18'; action = 'enable' }\n" + script);
   const { stdout } = await result;
   assert.match(JSON.parse(stdout).error, /same Windows account/);
+});
+
+test("keeps Windows tools in the existing Settings modal", () => {
+  const html = readFileSync(require.resolve("../index.html"), "utf8");
+  const [sidebar, remainder] = html.split('id="ownerSettingsModal"');
+  const settings = remainder.split('id="deleteModal"')[0];
+  assert.doesNotMatch(sidebar, /Control Panel|Local Group Policy|id="cpModal"/);
+  for (const tab of ["general", "control", "policy"]) {
+    assert.match(settings, new RegExp(`aria-controls="settings-${tab}"`));
+    assert.match(settings, new RegExp(`id="settings-${tab}" role="tabpanel"`));
+  }
+  assert.match(settings, /id="saveServerUrlButton"/);
+  assert.match(settings, /id="savePcSpecButton"/);
+  assert.match(settings, /onclick="openWindowsControlPanel\(\)"/);
+  assert.match(settings, /onclick="openLocalGroupPolicyEditor\(\)"/);
 });

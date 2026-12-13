@@ -1,6 +1,6 @@
 {
   "name": "jljgaminghouse",
-  "version": "1.0.34",
+  "version": "1.0.35",
   "description": "",
   "main": "main.js",
   "scripts": {
@@ -37,18 +37,26 @@
       "**/*",
       "!database/*.db",
       "!dist/**",
+      "!jlj-launcher.7z",
       "!.git/**",
       "!test/**"
     ],
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "assets/images/favicon-512x512.png",
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": true,
-      "perMachine": false,
-      "allowElevation": false,
+      "perMachine": true,
+      "allowElevation": true,
       "allowToChangeInstallationDirectory": false
     }
   },

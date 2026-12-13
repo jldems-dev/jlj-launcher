@@ -1,11 +1,11 @@
 const { exec } = require("child_process");
 const util = require("util");
 const path = require("path");
+const { stat } = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const { app, dialog, shell } = require('electron');
 const systemActivityService = require("../services/systemActivityService");
 const { manageDriveAccessPolicy } = require("../services/driveAccessPolicyService");
-const { createApplicationSecurity, validateApplicationSecurityRequest } = require("../services/applicationSecurityService");
 const { createDiscordService } = require("../services/discordService");
 
 const execAsync = util.promisify(exec);
@@ -35,33 +35,13 @@ function registerIpcHandlers({
 }) {
   const discord = createDiscordService();
   const launcherUrl = pathToFileURL(path.join(app.getAppPath(), "index.html")).href;
-  const applicationSecurity = createApplicationSecurity({
-    launcherPath: process.execPath,
-    packaged: app.isPackaged,
-    getCandidates: async () => {
-      const [games, discordStatus] = await Promise.allSettled([
-        detectionService?.scanForInstalledGames(),
-        discord.status?.(),
-      ]);
-      const detected = games.status === "fulfilled" ? games.value ?? [] : [];
-      const applications = [];
-      if (process.env.LOCALAPPDATA && discordStatus.status === "fulfilled" && discordStatus.value?.version) {
-        const root = path.join(process.env.LOCALAPPDATA, "Discord");
-        applications.push(path.join(root, "Update.exe"), path.join(root, `app-${discordStatus.value.version}`, "Discord.exe"));
-      }
-      return {
-        games: [
-          path.join(app.getAppPath(), "instance", "Multiple ROBLOX.exe"),
-          ...[...(store.getGames?.() ?? []), ...detected].flatMap((game) => [game.detectedExePath, game.exePath]),
-        ],
-        applications,
-      };
-    },
-    audit: (entry) => store.recordApplicationSecurityEvent(entry),
-  });
   const trackedOwnerWindows = new WeakSet();
   let ownerFrame;
   let loginAttempt = 0;
+  function clearOwnerSession() {
+    ownerFrame = undefined;
+    loginAttempt++;
+  }
   function launcherRequest(operation) {
     return (event, ...args) => {
       const contents = getMainWindow()?.webContents;
@@ -70,6 +50,13 @@ function registerIpcHandlers({
       }
       return operation(contents, event.senderFrame, ...args);
     };
+  }
+
+  function ownerRequest(operation) {
+    return launcherRequest((contents, frame, ...args) => {
+      if (frame !== ownerFrame) throw new Error("Owner login required.");
+      return operation(...args);
+    });
   }
 
   ipcMain.handle("discord:status", launcherRequest(() => discord.status()));
@@ -96,6 +83,10 @@ function registerIpcHandlers({
     return store.getGames();
   });
 
+  ipcMain.handle("game-library:get-sorting", launcherRequest(() => store.getGameLibrarySorting()));
+  ipcMain.handle("game-library:save-order", ownerRequest((ids) => store.saveGameLibraryOrder(ids)));
+  ipcMain.handle("game-library:save-sort", launcherRequest((mode) => store.saveGameLibrarySort(mode)));
+
   ipcMain.handle("db-get-left4dead2-maps", () => {
     return store.getLeft4Dead2Maps();
   });
@@ -104,43 +95,63 @@ function registerIpcHandlers({
     return store.getPcSpecs();
   });
 
-  ipcMain.handle("db-save-pc-spec", (event, pcSpec, originalPcIp) => {
+  ipcMain.handle("db-save-pc-spec", ownerRequest((pcSpec, originalPcIp) => {
     return store.savePcSpec(pcSpec, originalPcIp);
-  });
+  }));
 
-  ipcMain.handle("db-delete-pc-spec", (event, pcIp) => {
+  ipcMain.handle("db-delete-pc-spec", ownerRequest((pcIp) => {
     return store.deletePcSpec(pcIp);
-  });
+  }));
 
-  ipcMain.handle("db-get-storage-info", () => {
+  ipcMain.handle("db-get-storage-info", ownerRequest(() => {
     return store.getStorageInfo();
-  });
+  }));
 
-  ipcMain.handle("db-add-game", (event, game) => {
+  ipcMain.handle("game:pick-executable", ownerRequest(async () => {
+    const session = loginAttempt;
+    const selection = await dialog.showOpenDialog(getMainWindow(), {
+      title: "Select Game Executable",
+      properties: ["openFile"],
+      filters: [{ name: "Windows Executables", extensions: ["exe"] }],
+    });
+    if (selection.canceled || session !== loginAttempt) return null;
+
+    const [exePath] = selection.filePaths;
+    if (selection.filePaths.length !== 1 || !path.isAbsolute(exePath) ||
+        path.extname(exePath).toLowerCase() !== ".exe") {
+      throw new Error("Select a Windows executable (.exe).");
+    }
+
+    const file = await stat(exePath).catch(() => null);
+    if (session !== loginAttempt) return null;
+    if (!file?.isFile()) throw new Error("The selected executable is missing or inaccessible.");
+    return exePath;
+  }));
+
+  ipcMain.handle("db-add-game", ownerRequest((game) => {
     const newGame = store.addGame(game);
     return { id: newGame.id, ...newGame };
-  });
+  }));
 
-  ipcMain.handle("db-delete-game", (event, id) => {
+  ipcMain.handle("db-delete-game", ownerRequest((id) => {
     console.log("IPC db-delete-game:", id);
     trackingService.stopIfRunning(id);
     return store.deleteGame(id);
-  });
+  }));
 
-  ipcMain.handle("db-update-game", (event, id, updates) => {
+  ipcMain.handle("db-update-game", ownerRequest((id, updates) => {
     console.log("IPC db-update-game:", id, updates);
     return store.updateGame(id, updates);
-  });
+  }));
 
   ipcMain.handle("db-verify-owner", launcherRequest(async (contents, frame, username, password) => {
-    const attempt = ++loginAttempt;
-    ownerFrame = undefined;
+    clearOwnerSession();
+    const attempt = loginAttempt;
     if (!trackedOwnerWindows.has(contents)) {
       trackedOwnerWindows.add(contents);
       contents.on("did-start-navigation", (event, url, isInPlace, isMainFrame) => {
         if (isMainFrame && !isInPlace) {
-          ownerFrame = undefined;
-          loginAttempt++;
+          clearOwnerSession();
         }
       });
     }
@@ -150,45 +161,37 @@ function registerIpcHandlers({
     return true;
   }));
 
-  ipcMain.handle("owner:logout", launcherRequest(() => {
-    ownerFrame = undefined;
-    loginAttempt++;
-  }));
+  ipcMain.handle("owner:logout", launcherRequest(clearOwnerSession));
 
-  function ownerRequest(operation) {
-    return launcherRequest((contents, frame, ...args) => {
-      if (frame !== ownerFrame) throw new Error("Owner login required.");
-      return operation(...args);
-    });
-  }
+  ipcMain.handle("owner:settings", ownerRequest(() => true));
 
-  ipcMain.handle("db-change-password", (event, currentPass, newPass) => {
+  ipcMain.handle("db-change-password", ownerRequest((currentPass, newPass) => {
     return store.changePassword(currentPass, newPass);
-  });
+  }));
 
   ipcMain.handle("db-get-gcash-number", () => {
     return store.getGcashNumber();
   });
 
-  ipcMain.handle("db-update-gcash-number", (event, gcashNumber) => {
+  ipcMain.handle("db-update-gcash-number", ownerRequest((gcashNumber) => {
     return store.updateGcashNumber(gcashNumber);
-  });
+  }));
 
-  ipcMain.handle("db-get-server-url", () => {
+  ipcMain.handle("db-get-server-url", ownerRequest(() => {
     return adminSocketService.getServerUrl(store);
-  });
+  }));
 
-  ipcMain.handle("db-save-server-url", (event, serverUrl) => {
+  ipcMain.handle("db-save-server-url", ownerRequest((serverUrl) => {
     return adminSocketService.saveServerUrl(store, serverUrl);
-  });
+  }));
 
-  ipcMain.handle("db-delete-server-url", () => {
+  ipcMain.handle("db-delete-server-url", ownerRequest(() => {
     return adminSocketService.deleteServerUrl(store);
-  });
+  }));
 
-  ipcMain.handle("save-cover-image", (event, params) => {
+  ipcMain.handle("save-cover-image", ownerRequest((params) => {
     return store.saveCoverImage(params);
-  });
+  }));
 
   ipcMain.on(
     "launch-game",
@@ -198,7 +201,9 @@ function registerIpcHandlers({
   );
 
   ipcMain.on("launch-game-as-host", async (event, game) => {
-    await launchService.launchGameAsHost(game);
+    const savedGame = store.findGame(game?.gameId);
+    if (!savedGame?.exePath) return;
+    await launchService.launchGameAsHost({ ...game, exePath: savedGame.exePath, title: savedGame.title });
   });
   ipcMain.handle("launch-game-host-join", async (event, room) => {
     return await launchService.launchGameHostJoin(room);
@@ -216,9 +221,9 @@ function registerIpcHandlers({
     return trackingService.getElapsedTime(gameId);
   });
 
-  ipcMain.handle("scan-for-games", async () => {
+  ipcMain.handle("scan-for-games", ownerRequest(async () => {
     return detectionService.scanForInstalledGames();
-  });
+  }));
 
   ipcMain.handle("check-game-updates", async () => {
     return await updateService.checkAllGames();
@@ -289,36 +294,6 @@ function registerIpcHandlers({
   ipcMain.handle("cp:open-control-panel", ownerRequest(() => cpService.openWindowsControlPanel()));
   ipcMain.handle("cp:drive-access", ownerRequest(manageDriveAccessPolicy));
   ipcMain.handle("cp:open-gpedit", ownerRequest(() => cpService.openLocalGroupPolicyEditor()));
-  let confirmingApplicationSecurity = false;
-  ipcMain.handle("application-security:run", launcherRequest(async (contents, frame, action, options) => {
-    if (frame !== ownerFrame) throw new Error("Owner login required.");
-    validateApplicationSecurityRequest(action, options);
-    if (confirmingApplicationSecurity) throw new Error("An Application Security confirmation is already open.");
-    if (action !== "enable") return applicationSecurity.run(action, options);
-
-    const attempt = loginAttempt;
-    confirmingApplicationSecurity = true;
-    try {
-      const { response } = await dialog.showMessageBox(getMainWindow(), {
-        type: "warning",
-        title: "Enable Application Security",
-        message: "Enforce the audited AppLocker rules?",
-        detail: "Confirm that you reviewed Windows AppLocker audit events and tested the launcher, games, updaters, and required tools under a standard customer account. The policy applies to standard users on this PC.",
-        buttons: ["Cancel", "Enable Protection"],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      });
-      if (response !== 1) return { cancelled: true };
-      if (attempt !== loginAttempt || frame !== ownerFrame || contents.isDestroyed() ||
-          contents.mainFrame !== frame || frame.url !== launcherUrl) {
-        throw new Error("Owner login required.");
-      }
-      return applicationSecurity.run(action, options);
-    } finally {
-      confirmingApplicationSecurity = false;
-    }
-  }));
 }
 
 module.exports = { registerIpcHandlers };

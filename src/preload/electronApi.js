@@ -47,6 +47,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   removeAllListeners: (channel) => ipcRenderer.removeAllListeners(channel),
 
   getGames: () => ipcRenderer.invoke("db-get-games"),
+  getGameLibrarySorting: () => ipcRenderer.invoke("game-library:get-sorting"),
+  saveGameLibraryOrder: (ids) => ipcRenderer.invoke("game-library:save-order", ids),
+  saveGameLibrarySort: (mode) => ipcRenderer.invoke("game-library:save-sort", mode),
   getLeft4Dead2Maps: () => ipcRenderer.invoke("db-get-left4dead2-maps"),
   getPcSpecs: () => ipcRenderer.invoke("db-get-pc-specs"),
   savePcSpec: (pcSpec, originalPcIp) =>
@@ -54,6 +57,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   deletePcSpec: (pcIp) => ipcRenderer.invoke("db-delete-pc-spec", pcIp),
   saveCoverImage: (params) => ipcRenderer.invoke("save-cover-image", params),
   addGame: (game) => ipcRenderer.invoke("db-add-game", game),
+  pickGameExecutable: () => ipcRenderer.invoke("game:pick-executable"),
   deleteGame: (id) => ipcRenderer.invoke("db-delete-game", id),
   updateGame: (id, updates) =>
     ipcRenderer.invoke("db-update-game", id, updates),
@@ -87,8 +91,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("install-progress", (event, data) => callback(data)),
   lockControlPanel: () => ipcRenderer.invoke("cp:lock"),
   unlockControlPanel: () => ipcRenderer.invoke("cp:unlock"),
+  authorizeOwnerSettings: () => ipcRenderer.invoke("owner:settings"),
   endOwnerSession: () => ipcRenderer.invoke("owner:logout"),
-  applicationSecurity: (action, options) => ipcRenderer.invoke("application-security:run", action, options),
   getCpStatus: () => ipcRenderer.invoke("cp:status"),
   openWindowsControlPanel: () => ipcRenderer.invoke("cp:open-control-panel"),
   driveAccessPolicy: (action, initialMask) => ipcRenderer.invoke("cp:drive-access", action, initialMask),

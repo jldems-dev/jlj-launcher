@@ -1,10 +1,10 @@
-const { exec, spawn } = require("child_process");
+const { exec, execFile, spawn } = require("child_process");
 const util = require("util");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const { app } = require("electron");
 const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
 
 const sudo = require("sudo-prompt");
 
@@ -14,9 +14,15 @@ class CpService {
   }
 
   async isAdmin() {
+    if (process.platform !== "win32") return false;
+    const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
     try {
-      await execAsync("net session", { timeout: 5000 });
-      return true;
+      const args = [
+        "-NoProfile", "-NonInteractive", "-Command",
+        "[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)",
+      ];
+      const { stdout } = await execFileAsync(powershell, args, { windowsHide: true, timeout: 5000 });
+      return stdout.trim() === "True";
     } catch {
       return false;
     }

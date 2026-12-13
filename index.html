@@ -191,6 +191,16 @@
 
             <div class="section-header animate-in delay-2">
                 <h3 class="section-title" id="gamesSectionTitle">All Games</h3>
+                <div class="rows-filter">
+                    <label class="rows-label" for="gameLibrarySort">Sort</label>
+                    <select class="rows-select" id="gameLibrarySort" disabled>
+                        <option value="custom">Custom Order</option>
+                        <option value="name-asc">Name: A–Z</option>
+                        <option value="name-desc">Name: Z–A</option>
+                        <option value="newest">Recently Added</option>
+                        <option value="oldest">Oldest Added</option>
+                    </select>
+                </div>
             </div>
 
             <div class="games-grid animate-in delay-2 rows-5" id="gamesGrid"></div>
@@ -280,8 +290,11 @@
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label">Game Executable Path</label>
-                <input type="text" class="form-input" placeholder="C:\Games\GameName\game.exe" id="gameExeManual">
+                <label class="form-label" for="gameExeManual">Game Executable Path</label>
+                <div class="game-executable-picker">
+                    <input type="text" class="form-input" placeholder="C:\Games\GameName\game.exe" id="gameExeManual" readonly>
+                    <button type="button" class="btn" id="browseGameExecutableButton">Browse</button>
+                </div>
             </div>
             <div class="form-group">
                 <label class="form-label">Cover Image</label>
@@ -317,7 +330,7 @@
         </div>
     </div>
 
-    <div class="modal-overlay" id="ownerSettingsModal">
+    <div class="modal-overlay" id="ownerSettingsModal" hidden>
         <div class="modal modal-wide">
             <div class="modal-header">
                 <h3 class="modal-title">Settings</h3>
@@ -327,7 +340,6 @@
                 <button type="button" role="tab" id="settings-tab-general" aria-controls="settings-general" aria-selected="true">General</button>
                 <button type="button" role="tab" id="settings-tab-control" aria-controls="settings-control" aria-selected="false" tabindex="-1">Control Panel</button>
                 <button type="button" role="tab" id="settings-tab-policy" aria-controls="settings-policy" aria-selected="false" tabindex="-1">Local Group Policy</button>
-                <button type="button" role="tab" id="settings-tab-application-security" aria-controls="settings-application-security" aria-selected="false" tabindex="-1">Application Security</button>
             </div>
             <div class="settings-panel" id="settings-general" role="tabpanel" aria-labelledby="settings-tab-general">
                 <div class="settings-section-header">
@@ -522,49 +534,6 @@
                     <button class="btn btn-play" onclick="openLocalGroupPolicyEditor()">Open Local Group Policy Editor</button>
                 </div>
             </div>
-            <div id="settings-application-security" role="tabpanel" aria-labelledby="settings-tab-application-security" hidden>
-                <div class="tool-presets-panel application-security">
-                    <h3>Application Security</h3>
-                    <p>Control unauthorized Windows applications.</p>
-                    <fieldset>
-                        <legend>Application Restrictions</legend>
-                        <label><input type="checkbox" id="appSecurityExecution" checked> Block unauthorized applications</label>
-                        <label><input type="checkbox" id="appSecurityMsi" checked> Block installers (.MSI)</label>
-                        <label><input type="checkbox" id="appSecurityPortable" checked> Block portable applications</label>
-                        <label><input type="checkbox" id="appSecurityGames" checked> Allow Steam and installed games</label>
-                        <label><input type="checkbox" id="appSecurityStartup" checked> Start protection automatically with Windows</label>
-                        <p>The executable allowlist applies on every drive. Approve each game, updater, and dependency before enforcing.</p>
-                    </fieldset>
-                    <h4>Windows Security Status</h4>
-                    <dl>
-                        <dt>Application Identity service</dt><dd id="appSecurityService">Unknown</dd>
-                        <dt>AppLocker policy</dt><dd id="appSecurityPolicy">Unknown</dd>
-                        <dt>Windows compatibility</dt><dd id="appSecurityCompatibility">Unknown</dd>
-                        <dt>Current protection mode</dt><dd id="appSecurityMode">Checking</dd>
-                        <dt>Last policy synchronization</dt><dd id="appSecuritySync">Never</dd>
-                        <dt>Last enforcement error</dt><dd id="appSecurityError">None recorded</dd>
-                        <dt>Approved application rules</dt><dd id="appSecurityRules">Unknown</dd>
-                    </dl>
-                    <div id="appSecurityDetail" role="status"></div>
-                    <div class="settings-actions">
-                        <button class="btn" id="appSecurityRefresh">Refresh Status</button>
-                        <button class="btn btn-play" id="appSecurityAudit">Start Audit</button>
-                        <button class="btn btn-play" id="appSecurityEnable" disabled>Enable Protection</button>
-                        <button class="btn btn-danger" id="appSecurityDisable" disabled>Disable Protection</button>
-                    </div>
-                    <h4>Approved Applications</h4>
-                    <ul id="appSecurityApproved"></ul>
-                    <label for="appSecurityPath">Application, script, or MSI file path</label>
-                    <input id="appSecurityPath" class="form-input" maxlength="1024">
-                    <label><input type="checkbox" id="appSecurityGameApproval"> Game or game component</label>
-                    <div class="settings-actions">
-                        <button class="btn btn-play" id="appSecurityApprove">Approve Application</button>
-                        <button class="btn" id="appSecurityDetect">Refresh Application Detection</button>
-                    </div>
-                    <h4>Detected Applications</h4>
-                    <ul id="appSecurityDetected"></ul>
-                </div>
-            </div>
         </div>
     </div>
 
@@ -691,6 +660,7 @@
     <script src="src/renderer/features/windowControls.js"></script>
     <script src="src/renderer/features/crudControls.js"></script>
     <script src="src/renderer/features/library.js"></script>
+    <script src="src/renderer/features/librarySorting.js"></script>
     <script src="src/renderer/features/hosting.js"></script>
     <script src="src/renderer/features/gameUpdates.js"></script>
     <script src="src/renderer/shared/externalLinks.js"></script>
@@ -698,7 +668,6 @@
     <script src="src/renderer/shared/clock.js"></script>
     <script src="src/renderer/features/ownerSettings.js"></script>
     <script src="src/renderer/features/controlPanel.js"></script>
-    <script src="src/renderer/features/applicationSecurity.js"></script>
     <script src="src/renderer/features/driveAccessPolicy.js"></script>
     <script src="src/renderer/features/discord.js"></script>
     <script src="src/renderer/features/bannerCarousel.js"></script>
